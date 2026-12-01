@@ -51,6 +51,8 @@ jobs:
           case "$ref" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "Not a version tag: $ref" >&2; exit 1 ;; esac
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "version=${ref#v}" >> "$GITHUB_OUTPUT"
+          # Image references must be lowercase; the owner name is not.
+          echo "image=ghcr.io/${REPO,,}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           ref: ${{ steps.ref.outputs.ref }}
@@ -69,7 +71,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ steps.ref.outputs.image }}
           tags: |
             type=semver,pattern={{version}},value=${{ steps.ref.outputs.ref }}
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.ref.outputs.ref }}
@@ -86,13 +88,13 @@ jobs:
           sbom: true
       - name: Smoke test of the pushed image
         env:
-          IMAGE: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.ref.outputs.image }}@${{ steps.build.outputs.digest }}
           VERSION: ${{ steps.ref.outputs.version }}
         run: |
           test "$(docker run --rm "$IMAGE" --version)" = "$VERSION"
           docker run --rm "$IMAGE" checks list | grep -q MAP-DSC01
       - uses: actions/attest-build-provenance@v3
         with:
-          subject-name: ghcr.io/${{ github.repository }}
+          subject-name: ${{ steps.ref.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
